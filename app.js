@@ -168,7 +168,7 @@ app.get('/worker-dashboard', (req, res) => {
                     <h3>⚡ Shift Logs</h3>
                     ` + (hasClockedIn
             ? `<p style="color:#10b981; font-weight:600; text-align:center; font-size: 14px; margin-bottom:12px;">🟢 Systems Online / Present</p>
-                           <form action="/clock-out" method="POST"><button type="submit" style="background:#ef4444; color:#fff;">Clock Out of Shift</button></form>`
+                               <form action="/clock-out" method="POST"><button type="submit" style="background:#ef4444; color:#fff;">Clock Out of Shift</button></form>`
             : `<form action="/clock-in" method="POST"><button type="submit" style="background:#10b981; color:#fff;">Clock In for Duty</button></form>`
         ) + `
                 </div>
@@ -307,6 +307,14 @@ app.get('/manager-admin', (req, res) => {
                     <h3>👥 Employees</h3>
                     <div class="employee-list">${employeeRowsHTML}</div>
                 </div>
+                
+                <div class="panel-card">
+                    <h3>📜 Live Audit History</h3>
+                    <div id="historyLogWindow" style="background:#0a0a0a; border:1px solid #1f1f1f; border-radius:6px; height:130px; overflow-y:auto; padding:10px; font-family:monospace; font-size:12px; display:flex; flex-direction:column; gap:6px;">
+                        <div style="color:#444;">[ SCANNING LOG CHANNELS... ]</div>
+                    </div>
+                </div>
+
                 <div class="chat-container-mobile">
                     <div style="background:#121212; padding:12px; border-bottom:1px solid #1f1f1f; font-size:12px; font-weight:bold; display:flex; justify-content:space-between; align-items:center;">
                         <span style="color:#ffffff;">STREAM: ` + targetWorker.toUpperCase() + `</span>
@@ -393,8 +401,7 @@ app.get('/manager-admin', (req, res) => {
                     }
                 } catch(e){}
 
-                // RESTORED AUTOMATIC STATUS SYNC
-                // Directly loops through and maps roster state, completely stripping out the blocking notification logic
+                // AUTOMATIC STATUS SYNC
                 try {
                     var resStatus = await fetch('/api/admin/roster-status' + cacheBust);
                     var rosterState = await resStatus.json();
@@ -415,7 +422,6 @@ app.get('/manager-admin', (req, res) => {
                                 textLabel = "On Leave";
                             }
                             
-                            // Direct color swap execution
                             if(targetDot.className !== targetColorClass) {
                                 targetDot.className = targetColorClass;
                             }
@@ -426,10 +432,33 @@ app.get('/manager-admin', (req, res) => {
                     });
                 } catch(e){}
 
-                // Silent background check specifically for top toast banner alert processing
+                // ALERTS PROCESSOR & GRAPHICAL LOG WINDOW SYNC
                 try {
                     var resAlerts = await fetch('/api/admin/alerts' + cacheBust);
                     var currentAlerts = await resAlerts.json();
+                    
+                    // Render historical events into the dedicated visual panel element
+                    var historyLogWindow = document.getElementById('historyLogWindow');
+                    if(historyLogWindow) {
+                        var logHTML = '';
+                        if(currentAlerts.length === 0) {
+                            logHTML = '<div style="color:#444; font-style:italic;">[ LOG REGISTER IS CLEAR - NO SHIFT ACTIVITY ]</div>';
+                        } else {
+                            currentAlerts.forEach(function(alert) {
+                                var eventColor = alert.type === 'clock-in' ? '#10b981' : '#ef4444';
+                                var stamp = new Date(alert.id).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+                                logHTML += '<div style="border-bottom:1px solid #161616; padding-bottom:4px; line-height:1.4; color:#aaa;">' +
+                                           '<span style="color:#555; margin-right:6px;">[' + stamp + ']</span>' +
+                                           '<span style="color:' + eventColor + ';">' + alert.text + '</span>' +
+                                           '</div>';
+                            });
+                        }
+                        if(historyLogWindow.innerHTML !== logHTML) {
+                            historyLogWindow.innerHTML = logHTML;
+                            historyLogWindow.scrollTop = historyLogWindow.scrollHeight;
+                        }
+                    }
+
                     if(currentAlerts.length > 0) {
                         var newestAlert = currentAlerts[currentAlerts.length - 1];
                         if(lastProcessedAlertId !== newestAlert.id) {
